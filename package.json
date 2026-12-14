@@ -6,5 +6,8 @@
     "test": "pnpm -r test",
     "demo": "pnpm --filter @pitch-engine/engine demo",
     "board": "pnpm --filter @pitch-engine/board dev"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

@@ -13,7 +13,7 @@ It needs **no prior knowledge** of the teams or the match. Anything that can pro
 
 ## Run it on your computer
 
-You need [Node.js 20+](https://nodejs.org) and pnpm (`npm install -g pnpm`). For the video tracker you also need [Python 3.10+](https://www.python.org).
+You need [Node.js 22.12 or newer](https://nodejs.org) (the "LTS" download; check with `node -v`) and pnpm (`npm install -g pnpm`). For the video tracker you also need [Python 3.10+](https://www.python.org).
 
 ```bash
 git clone https://github.com/Chesic/pitch-engine.git
@@ -22,6 +22,8 @@ pnpm install
 pnpm board          # opens the position board at http://localhost:5173
 ```
 
+> Getting `ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL` or an "Unsupported engine" message? Your Node.js is too old: install the current LTS from nodejs.org, open a **new** terminal, check `node -v`, then run `pnpm install` again.
+>
 > Getting `ERR_PNPM_NO_PKG_MANIFEST` / "No package.json found"? You're one folder too high. Run `cd pitch-engine`, check that `ls` (or `dir` on Windows) lists `package.json`, then run `pnpm install` again.
 
 Other commands: `pnpm test` (engine tests), `pnpm demo` (prints sample analyses).
