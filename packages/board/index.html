@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pitch Engine — Position Board</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <header>
+    <h1>Pitch Engine <span>position board</span></h1>
+    <div class="header-actions">
+      <label class="btn">Import JSON<input id="import" type="file" accept=".json,application/json" hidden /></label>
+      <button id="export-json" class="btn">Export JSON</button>
+      <button id="export-csv" class="btn">Export CSV</button>
+      <button id="help-btn" class="btn">Help</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="col video-col">
+      <h2>Your video <small>(stays on your computer)</small></h2>
+      <label class="btn wide">Open match video…<input id="video-file" type="file" accept="video/*" hidden /></label>
+      <video id="video" controls playsinline></video>
+      <div class="row step-row">
+        <button data-step="-5" class="btn sm">−5s</button>
+        <button data-step="-1" class="btn sm">−1s</button>
+        <button data-step="-0.2" class="btn sm">−0.2s</button>
+        <button data-step="0.2" class="btn sm">+0.2s</button>
+        <button data-step="1" class="btn sm">+1s</button>
+        <button data-step="5" class="btn sm">+5s</button>
+      </div>
+      <p class="hint" id="video-hint">No video loaded. You can still use the board and type a time below.</p>
+    </section>
+
+    <section class="col pitch-col">
+      <div class="row toolbar">
+        <label>Format
+          <select id="format">
+            <option value="11">11 v 11</option>
+            <option value="9">9 v 9</option>
+            <option value="7">7 v 7</option>
+            <option value="5">5 v 5</option>
+          </select>
+        </label>
+        <label>Pitch <input id="pitch-len" type="number" min="20" max="120" step="1" /> × <input id="pitch-wid" type="number" min="15" max="90" step="1" /> m</label>
+        <button id="flip" class="btn sm" title="Swap which way each team attacks">Swap directions</button>
+        <button id="reset" class="btn sm">Reset positions</button>
+        <label class="check"><input id="heat" type="checkbox" /> Control heatmap</label>
+      </div>
+      <svg id="pitch" xmlns="http://www.w3.org/2000/svg"></svg>
+      <p class="hint">Drag players and the ball. <b>Double-click</b> a player to give them the ball. <b>Right-click</b> a player to mark them unsure → off the pitch → back.</p>
+
+      <div class="moments">
+        <div class="row">
+          <label>Time <input id="time" type="text" value="0:00" size="7" /></label>
+          <button id="add-moment" class="btn primary">+ Add moment</button>
+          <button id="save-moment" class="btn" disabled>Save over selected</button>
+          <span class="hint" id="moment-count"></span>
+        </div>
+        <svg id="momentum" xmlns="http://www.w3.org/2000/svg"></svg>
+        <ol id="moment-list"></ol>
+      </div>
+    </section>
+
+    <section class="col side-col">
+      <h2>Teams</h2>
+      <div class="team-row"><input id="name-A" value="My team" /><input id="color-A" type="color" value="#e63946" /><span id="dir-A" class="dir"></span></div>
+      <div class="team-row"><input id="name-B" value="Opponent" /><input id="color-B" type="color" value="#3a86ff" /><span id="dir-B" class="dir"></span></div>
+
+      <h2>Risk appetite</h2>
+      <input id="risk" type="range" min="0" max="1" step="0.05" value="0.5" />
+      <div class="row between hint"><span>Protect the lead</span><span id="risk-label">Balanced</span><span>Need a goal</span></div>
+
+      <h2>Analysis</h2>
+      <div id="analysis"></div>
+    </section>
+  </main>
+
+  <dialog id="help">
+    <h2>How to analyze your match</h2>
+    <ol>
+      <li><b>Open your match video</b> (left). It plays locally and is never uploaded.</li>
+      <li>Pick the <b>format</b> and <b>pitch size</b>, and set your team's name and color.</li>
+      <li>Pause on a moment you care about. <b>Drag the dots</b> to where players are. Double-click whoever has the ball.</li>
+      <li>Can't see someone? <b>Right-click</b> them: once = "unsure" (counts less), twice = off the pitch (ignored).</li>
+      <li>Read the <b>top options</b> on the pitch and on the right. Move the <b>risk slider</b> to see how the advice changes.</li>
+      <li>Press <b>+ Add moment</b>. Repeat every few seconds through an attack to build the <b>momentum graph</b>.</li>
+      <li><b>Export</b> to save your work (JSON) or open it in a spreadsheet (CSV). Your session is also auto-saved in this browser.</li>
+    </ol>
+    <p class="hint">Numbers come from a physics model of who reaches the ball first and a placeholder value map of the pitch. Treat them as a sparring partner, not the truth.</p>
+    <form method="dialog"><button class="btn primary">Got it</button></form>
+  </dialog>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

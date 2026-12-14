@@ -31,6 +31,8 @@ export interface EngineParams {
   maxShotDistance: number;
   /** Momentum smoothing window, seconds. */
   momentumWindow: number;
+  /** With no ball owner given, the nearest player within this distance (m) has the ball. */
+  carrierRadius: number;
 }
 
 export const DEFAULT_PARAMS: EngineParams = {
@@ -49,6 +51,7 @@ export const DEFAULT_PARAMS: EngineParams = {
   maxPassDistance: 40,
   maxShotDistance: 35,
   momentumWindow: 10,
+  carrierRadius: 3,
 };
 
 export const withParams = (p?: Partial<EngineParams>): EngineParams => ({

@@ -3,3 +3,9 @@ dist/
 .DS_Store
 research/data/
 *.ipynb_checkpoints
+.venv/
+__pycache__/
+*.mp4
+*.mov
+moments.json
+*.calib.json

@@ -8,6 +8,19 @@ importers:
 
   .: {}
 
+  packages/board:
+    dependencies:
+      '@pitch-engine/engine':
+        specifier: workspace:*
+        version: link:../engine
+    devDependencies:
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vite:
+        specifier: ^8.4.3
+        version: 8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)
+
   packages/engine:
     devDependencies:
       '@types/node':

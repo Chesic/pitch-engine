@@ -36,6 +36,8 @@ export interface BallState {
   z?: number;
   /** Player ID in possession, if known. */
   owner?: string | null;
+  /** 0..1. How sure the input adapter is about the ball position. */
+  confidence?: number;
 }
 
 export interface PitchSnapshot {

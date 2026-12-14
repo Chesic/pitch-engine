@@ -29,10 +29,10 @@ export interface Analysis {
   confidence: number;
 }
 
-function findCarrier(snap: PitchSnapshot): PlayerState | null {
+function findCarrier(snap: PitchSnapshot, radius: number): PlayerState | null {
   if (snap.ball.owner) return snap.players.find((p) => p.id === snap.ball.owner) ?? null;
   let best: PlayerState | null = null;
-  let bestD = 2; // within 2 m counts as on the ball
+  let bestD = radius;
   for (const p of snap.players) {
     const d = Math.hypot(p.x - snap.ball.x, p.y - snap.ball.y);
     if (d < bestD) {
@@ -47,7 +47,7 @@ function findCarrier(snap: PitchSnapshot): PlayerState | null {
 export function analyze(snap: PitchSnapshot, opts: AnalyzeOptions = {}): Analysis {
   const params = withParams(opts.params);
   const appetite = opts.riskAppetite ?? 0.5;
-  const carrier = findCarrier(snap);
+  const carrier = findCarrier(snap, params.carrierRadius);
 
   let possessingTeam: TeamId | null = carrier?.team ?? null;
   let ballControl: number;

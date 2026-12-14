@@ -9,15 +9,31 @@ An open-source "chess engine" for soccer. Give it a snapshot of where the player
 
 It needs **no prior knowledge** of the teams or the match. Anything that can produce a [PitchSnapshot](spec/snapshot.md) can be analyzed: open tracking datasets, your own camera footage, and later, live video in a Chrome extension.
 
-> Status: **Phase 1, engine core.** Data replay, the Chrome extension and video tracking come next. See [the roadmap](#roadmap).
+> Status: engine core, a position board, and a first fixed-camera video tracker. See [the roadmap](#roadmap).
 
-## Try it
+## Run it on your computer
+
+You need [Node.js 20+](https://nodejs.org) and pnpm (`npm install -g pnpm`). For the video tracker you also need [Python 3.10+](https://www.python.org).
 
 ```bash
+git clone <this repo>
+cd pitch-engine
 pnpm install
-pnpm test   # engine unit tests
-pnpm demo   # prints sample analyses and a momentum run
+pnpm board          # opens the position board at http://localhost:5173
 ```
+
+Other commands: `pnpm test` (engine tests), `pnpm demo` (prints sample analyses).
+
+### Analyze your own match
+**Option 1, by hand (any footage):**
+1. Run `pnpm board` and open http://localhost:5173.
+2. **Open match video…**: the file plays in the page and is never uploaded.
+3. Set the format (5/7/9/11-a-side), the pitch size and your team color.
+4. Pause on a moment. Drag the dots to where players are. **Double-click** whoever has the ball.
+5. Read the top 3 options and move the **risk slider**. Press **+ Add moment**.
+6. Repeat every few seconds through an attack to build the momentum graph. **Export CSV/JSON** to keep it.
+
+**Option 2, automatic (fixed camera only):** see [tracker/README.md](tracker/README.md). Run the tracker on your video, then **Import JSON** in the board and fix anything it got wrong.
 
 ## How it works
 
@@ -33,10 +49,11 @@ pnpm demo   # prints sample analyses and a momentum run
 ## Roadmap
 0. ✅ Monorepo, snapshot spec, license ledger
 1. ✅ Engine core with tests (heuristic value surface)
-2. Research: fit the value grid and backtest against open tracking data (`research/`)
-3. Chrome extension replay mode: overlay, momentum graph, report, driven by an open dataset
-4. Live video: tab capture → player detection → team split by jersey color → pitch calibration → tracking → snapshots
-5. Polish: confidence display, report export, performance
+2. ✅ Position board: tag your own match by hand, momentum graph, CSV/JSON export (`packages/board`)
+3. ✅ Fixed-camera tracker v0: background subtraction, shirt-color teams, manual pitch calibration (`tracker/`)
+4. Research: fit the value grid and backtest against open tracking data (`research/`)
+5. Better tracking: a licensed person/ball detector, moving cameras, automatic pitch calibration
+6. Chrome extension: the same engine and overlay on top of web video
 
 ## Legal notes
 - Analysis runs **locally**. The tool never stores or redistributes video, only derived coordinates.
