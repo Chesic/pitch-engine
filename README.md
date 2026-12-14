@@ -16,11 +16,13 @@ It needs **no prior knowledge** of the teams or the match. Anything that can pro
 You need [Node.js 20+](https://nodejs.org) and pnpm (`npm install -g pnpm`). For the video tracker you also need [Python 3.10+](https://www.python.org).
 
 ```bash
-git clone <this repo>
-cd pitch-engine
+git clone https://github.com/Chesic/pitch-engine.git
+cd pitch-engine     # git clone makes this folder: run every command from inside it
 pnpm install
 pnpm board          # opens the position board at http://localhost:5173
 ```
+
+> Getting `ERR_PNPM_NO_PKG_MANIFEST` / "No package.json found"? You're one folder too high. Run `cd pitch-engine`, check that `ls` (or `dir` on Windows) lists `package.json`, then run `pnpm install` again.
 
 Other commands: `pnpm test` (engine tests), `pnpm demo` (prints sample analyses).
 
