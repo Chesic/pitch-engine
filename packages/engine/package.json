@@ -1,0 +1,19 @@
+{
+  "name": "@pitch-engine/engine",
+  "version": "0.1.0",
+  "description": "Source-agnostic soccer position engine: pitch control, active players, best options with risk, momentum.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "demo": "tsx examples/demo.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
