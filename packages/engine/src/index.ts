@@ -6,3 +6,4 @@ export * from "./activePlayers.js";
 export * from "./options.js";
 export * from "./momentum.js";
 export * from "./analyze.js";
+export * from "./interpolate.js";

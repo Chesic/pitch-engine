@@ -2,6 +2,7 @@ import {
   analyze,
   MomentumTracker,
   pitchControlGrid,
+  snapshotAt,
   withParams,
   type Analysis,
   type PitchSnapshot,
@@ -59,20 +60,70 @@ function defaultSession(): Session {
   return { version: 1, format: 11, names: { A: "My team", B: "Opponent" }, colors: { A: "#e63946", B: "#3a86ff" }, appetite: 0.5, snap: freshSnapshot(11, l, w), status: {}, moments: [] };
 }
 
-let S: Session = loadSession();
+let S: Session = defaultSession();
 let selectedMoment: number | null = null;
 let showHeat = false;
 let heatCache: string | null = null;
 let last: Analysis | null = null;
+/** Analysis per moment, so long matches don't re-analyze thousands of moments on every render. */
+let analysisCache = new WeakMap<Moment, Analysis>();
+/** True after the user edits the board while following the video; playback resumes following. */
+let editing = false;
 
-function loadSession(): Session {
+// ---------- Auto-save (IndexedDB: a full match of tracker data is too big for localStorage) ----------
+
+let dbPromise: Promise<IDBDatabase> | null = null;
+function db(): Promise<IDBDatabase> {
+  dbPromise ??= new Promise((resolve, reject) => {
+    const req = indexedDB.open("pitch-engine", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("kv");
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  return dbPromise;
+}
+async function idbGet<T>(key: string): Promise<T | undefined> {
+  const d = await db();
+  return new Promise((resolve, reject) => {
+    const req = d.transaction("kv").objectStore("kv").get(key);
+    req.onsuccess = () => resolve(req.result as T | undefined);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function idbSet(key: string, value: unknown): Promise<void> {
+  const d = await db();
+  return new Promise((resolve, reject) => {
+    const tx = d.transaction("kv", "readwrite");
+    tx.objectStore("kv").put(value, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/** Loads the saved session (or one saved by older versions in localStorage). */
+async function loadSession(): Promise<Session | null> {
+  try {
+    const stored = await idbGet<Session>(STORAGE_KEY);
+    if (stored) return { ...defaultSession(), ...stored };
+  } catch { /* IndexedDB unavailable: fall through */ }
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...defaultSession(), ...JSON.parse(raw) };
+    if (raw) {
+      localStorage.removeItem(STORAGE_KEY);
+      return { ...defaultSession(), ...JSON.parse(raw) };
+    }
   } catch { /* ignore broken storage */ }
-  return defaultSession();
+  return null;
 }
-const save = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(S));
+
+let saveTimer = 0;
+/** Saves the session shortly after the last change (cheap to call often). */
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(() => {
+    idbSet(STORAGE_KEY, S).catch((e) => console.warn("Could not auto-save the session:", e));
+  }, 400);
+}
 
 // ---------- Helpers ----------
 
@@ -91,7 +142,13 @@ const clone = <T,>(v: T): T => structuredClone(v);
 function engineSnapshot(snap: PitchSnapshot, status: Record<string, Status>): PitchSnapshot {
   const players = snap.players
     .filter((p) => status[p.id] !== "off")
-    .map((p) => ({ ...p, confidence: status[p.id] === "unsure" ? 0.4 : 1, visible: status[p.id] !== "unsure" }));
+    .map((p) => {
+      const st = status[p.id];
+      // No status set: keep the input's own confidence (e.g. from the video tracker).
+      if (st === "unsure") return { ...p, confidence: Math.min(p.confidence, 0.4), visible: false };
+      if (st === "ok") return { ...p, confidence: 1, visible: true };
+      return p;
+    });
   const owner = snap.ball.owner && players.some((p) => p.id === snap.ball.owner) ? snap.ball.owner : null;
   return { ...snap, players, ball: { ...snap.ball, owner } };
 }
@@ -173,7 +230,7 @@ function renderPitch() {
   const k = Math.max(0.6, Math.min(1, L / 105)); // smaller dots on small pitches
   let players = "";
   for (const p of S.snap.players) {
-    const st = S.status[p.id] ?? "ok";
+    const st: Status = S.status[p.id] ?? (p.confidence < 0.7 ? "unsure" : "ok");
     const color = S.colors[p.team];
     const isActive = active.has(p.id) && st !== "off";
     players += `<g class="player" data-id="${p.id}" opacity="${st === "off" ? 0.25 : 1}">
@@ -228,6 +285,7 @@ svg.addEventListener("pointerdown", (ev) => {
   if (!el) return;
   dragId = el.getAttribute("data-id");
   dragStart = { x: ev.clientX, y: ev.clientY };
+  startEditing();
 });
 svg.addEventListener("pointermove", (ev) => {
   if (!dragId) return;
@@ -261,6 +319,7 @@ svg.addEventListener("dblclick", (ev) => {
   const id = (ev.target as Element).closest("[data-id]")?.getAttribute("data-id");
   const p = S.snap.players.find((q) => q.id === id);
   if (!p) return;
+  startEditing();
   const dir = S.snap.attack[p.team];
   S.snap.ball = { x: p.x + dir * 2.4, y: p.y, owner: p.id };
   S.status[p.id] = "ok";
@@ -270,6 +329,7 @@ svg.addEventListener("contextmenu", (ev) => {
   const id = (ev.target as Element).closest("[data-id]")?.getAttribute("data-id");
   if (!id || id === "ball") return;
   ev.preventDefault();
+  startEditing();
   const next: Record<Status, Status> = { ok: "unsure", unsure: "off", off: "ok" };
   S.status[id] = next[S.status[id] ?? "ok"];
   heatCache = null; save(); renderPitch();
@@ -277,9 +337,44 @@ svg.addEventListener("contextmenu", (ev) => {
 
 // ---------- Moments & momentum ----------
 
+/** Seconds to add to a moment's time to get the video time (for trimmed or offset videos). */
+function videoOffset(): number {
+  return Number(($("offset") as HTMLInputElement).value) || 0;
+}
+
+/** Current time in "moment time" (video time minus the offset). */
 function currentTime(): number {
   const v = $("video") as HTMLVideoElement;
-  return v.src ? v.currentTime : parseTime(($("time") as HTMLInputElement).value);
+  return v.src ? v.currentTime - videoOffset() : parseTime(($("time") as HTMLInputElement).value);
+}
+
+function sortMoments() {
+  const sel = selectedMoment === null ? null : S.moments[selectedMoment];
+  S.moments.sort((a, b) => a.t - b.t);
+  selectedMoment = sel ? S.moments.indexOf(sel) : null;
+}
+
+function momentAnalysis(m: Moment): Analysis {
+  let a = analysisCache.get(m);
+  if (!a) {
+    a = analyze(m.snap, { riskAppetite: S.appetite, topN: 1 });
+    analysisCache.set(m, a);
+  }
+  return a;
+}
+
+/** Puts a snapshot on the board for viewing and editing. */
+function loadSnapshotIntoEditor(snap: PitchSnapshot) {
+  S.snap = clone(snap);
+  S.status = {};
+  if (snap.source === "board") {
+    // Board moments store unsure players with confidence 0.4 and drop off-pitch ones.
+    const present = new Set(snap.players.map((p) => p.id));
+    for (const p of snap.players) if (p.confidence < 1) S.status[p.id] = "unsure";
+    for (const p of freshSnapshot(S.format, snap.pitch.length, snap.pitch.width).players) {
+      if (!present.has(p.id)) { S.snap.players.push(p); S.status[p.id] = "off"; }
+    }
+  }
 }
 
 function momentSnap(): PitchSnapshot {
@@ -287,14 +382,17 @@ function momentSnap(): PitchSnapshot {
   return { ...clone(s), t: currentTime() };
 }
 
+/** Moments (kept sorted by time) with their cached analysis and the momentum line. */
 function analyzeMoments() {
-  const sorted = S.moments.map((m, i) => ({ m, i })).sort((a, b) => a.m.t - b.m.t);
   const tracker = new MomentumTracker(withParams().momentumWindow);
-  return sorted.map(({ m, i }) => {
-    const a = analyze(m.snap, { riskAppetite: S.appetite, topN: 1 });
+  return S.moments.map((m, i) => {
+    const a = momentAnalysis(m);
     return { i, m, a, pt: tracker.push(m.t, a.threat, a.confidence) };
   });
 }
+
+/** Maps a moment time to x on the momentum chart (null while the chart is empty). */
+let chartX: ((t: number) => number) | null = null;
 
 function renderMoments() {
   const rows = analyzeMoments();
@@ -315,6 +413,7 @@ function renderMoments() {
   const Wd = 600, H = 140, pad = 24;
   chart.setAttribute("viewBox", `0 0 ${Wd} ${H}`);
   if (rows.length < 2) {
+    chartX = null;
     chart.innerHTML = `<text x="${Wd / 2}" y="${H / 2}" fill="#8b98a5" font-size="13" text-anchor="middle">Add 2+ moments to see the momentum graph</text>`;
     return;
   }
@@ -322,6 +421,7 @@ function renderMoments() {
   const band = (c: number) => (1 - c) * 0.05;
   const maxV = Math.max(0.02, ...rows.map((r) => Math.abs(r.pt.net) + band(r.pt.confidence)));
   const X = (t: number) => pad + ((t - t0) / Math.max(1e-6, t1 - t0)) * (Wd - pad * 2);
+  chartX = (t: number) => Math.max(pad, Math.min(Wd - pad, X(t)));
   const Y = (v: number) => H / 2 - (v / maxV) * (H / 2 - 12);
   const line = rows.map((r) => `${X(r.m.t)},${Y(r.pt.net)}`).join(" ");
   const upper = rows.map((r) => `${X(r.m.t)},${Y(r.pt.net + band(r.pt.confidence))}`);
@@ -334,17 +434,45 @@ function renderMoments() {
     <polygon points="${[...upper, ...lower].join(" ")}" fill="#fff" fill-opacity=".08"/>
     <line x1="${pad}" y1="${Y(0)}" x2="${Wd - pad}" y2="${Y(0)}" stroke="#8b98a5" stroke-width="1"/>
     <polyline points="${line}" fill="none" stroke="#fff" stroke-width="1.5"/>
-    ${rows.map((r) => `<circle cx="${X(r.m.t)}" cy="${Y(r.pt.net)}" r="${r.i === selectedMoment ? 4 : 2.5}" fill="#fff"/>`).join("")}
+    ${rows.length <= 400 ? rows.map((r) => `<circle cx="${X(r.m.t)}" cy="${Y(r.pt.net)}" r="2.5" fill="#fff"/>`).join("") : ""}
+    <line id="playhead" x1="0" y1="4" x2="0" y2="${H - 16}" stroke="#ffe066" stroke-width="1.5" visibility="hidden"/>
     <text x="4" y="14" fill="${S.colors.A}" font-size="11">${esc(S.names.A)} ▲</text>
     <text x="4" y="${H - 4}" fill="${S.colors.B}" font-size="11">${esc(S.names.B)} ▼</text>
     <text x="${pad}" y="${H - 4}" fill="#8b98a5" font-size="10" text-anchor="start" dx="60">${fmtTime(t0)}</text>
     <text x="${Wd - pad}" y="${H - 4}" fill="#8b98a5" font-size="10" text-anchor="end">${fmtTime(t1)}</text>`;
+  if (selectedMoment !== null && S.moments[selectedMoment]) setPlayhead(S.moments[selectedMoment]!.t);
+}
+
+function setPlayhead(t: number | null) {
+  const line = document.getElementById("playhead");
+  if (!line || !chartX) return;
+  if (t === null) { line.setAttribute("visibility", "hidden"); return; }
+  const x = String(chartX(t));
+  line.setAttribute("x1", x);
+  line.setAttribute("x2", x);
+  line.setAttribute("visibility", "visible");
+}
+
+/** Marks moment i as selected without rebuilding the list (cheap enough to run during playback). */
+function highlightMoment(i: number | null) {
+  selectedMoment = i;
+  const list = $("moment-list");
+  list.querySelector("li.sel")?.classList.remove("sel");
+  ($("save-moment") as HTMLButtonElement).disabled = i === null;
+  if (i === null) return;
+  const li = list.children[i] as HTMLElement | undefined;
+  if (!li) return;
+  li.classList.add("sel");
+  if (li.offsetTop < list.scrollTop || li.offsetTop + li.offsetHeight > list.scrollTop + list.clientHeight) {
+    list.scrollTop = li.offsetTop - list.clientHeight / 2;
+  }
 }
 
 $("moment-list").addEventListener("click", (ev) => {
   const target = ev.target as HTMLElement;
   const del = target.closest("[data-del]")?.getAttribute("data-del");
   if (del !== undefined && del !== null) {
+    ev.stopPropagation();
     S.moments.splice(Number(del), 1);
     selectedMoment = null;
     save(); renderMoments();
@@ -354,31 +482,29 @@ $("moment-list").addEventListener("click", (ev) => {
   if (!li) return;
   const i = Number(li.getAttribute("data-i"));
   const m = S.moments[i]!;
-  selectedMoment = i;
-  S.snap = clone(m.snap);
-  // Players missing from the saved moment were "off".
-  const present = new Set(m.snap.players.map((p) => p.id));
-  S.status = Object.fromEntries(m.snap.players.filter((p) => p.confidence < 1).map((p) => [p.id, "unsure" as Status]));
-  if (m.snap.source === "board") {
-    for (const p of freshSnapshot(S.format, m.snap.pitch.length, m.snap.pitch.width).players) {
-      if (!present.has(p.id)) { S.snap.players.push(p); S.status[p.id] = "off"; }
-    }
-  }
+  loadSnapshotIntoEditor(m.snap);
+  highlightMoment(i);
+  setPlayhead(m.t);
   const v = $("video") as HTMLVideoElement;
-  if (v.src) v.currentTime = m.t;
+  if (v.src) { v.pause(); v.currentTime = m.t + videoOffset(); }
   ($("time") as HTMLInputElement).value = fmtTime(m.t);
-  heatCache = null; syncControls(); renderPitch(); renderMoments();
+  heatCache = null; syncControls(); renderPitch();
 });
 
 $("add-moment").addEventListener("click", () => {
-  S.moments.push({ t: currentTime(), snap: momentSnap() });
+  const m = { t: currentTime(), snap: momentSnap() };
+  S.moments.push(m);
   selectedMoment = S.moments.length - 1;
+  sortMoments();
   save(); renderMoments();
 });
 $("save-moment").addEventListener("click", () => {
   if (selectedMoment === null) return;
-  S.moments[selectedMoment] = { t: currentTime(), snap: momentSnap() };
-  save(); renderMoments();
+  // Keep the moment's own time: you are correcting what happened at that moment.
+  const t = S.moments[selectedMoment]!.t;
+  S.moments[selectedMoment] = { t, snap: { ...momentSnap(), t } };
+  editing = false;
+  save(); renderMoments(); setFollowStatus("Saved. Press play to keep following.");
 });
 
 // ---------- Controls ----------
@@ -439,6 +565,7 @@ $("reset").addEventListener("click", () => { resetPositions(); save(); syncContr
 $("heat").addEventListener("change", (ev) => { showHeat = (ev.target as HTMLInputElement).checked; heatCache = null; renderPitch(); });
 $("risk").addEventListener("input", (ev) => {
   S.appetite = Number((ev.target as HTMLInputElement).value);
+  analysisCache = new WeakMap();
   save(); syncControls(); renderPitch(); renderMoments();
 });
 for (const t of ["A", "B"] as TeamId[]) {
@@ -454,8 +581,73 @@ $("video-file").addEventListener("change", (ev) => {
   if (video.src) URL.revokeObjectURL(video.src);
   video.src = URL.createObjectURL(f);
   $("video-hint").textContent = `${f.name} — moments use the video's current time.`;
+  setFollowStatus(S.moments.length ? "Press play: the board will follow the video." : "Add moments (or import the tracker's file) to follow the video.");
 });
-video.addEventListener("timeupdate", () => { ($("time") as HTMLInputElement).value = fmtTime(video.currentTime); });
+video.addEventListener("loadeddata", () => followUpdate());
+video.addEventListener("timeupdate", () => {
+  ($("time") as HTMLInputElement).value = fmtTime(video.currentTime);
+  if (video.paused) followUpdate();
+});
+
+// ---------- Follow video ----------
+// Moves the board along with the video, blending between the moments around the current time.
+
+const followBox = $("follow") as HTMLInputElement;
+let lastHeatAt = 0;
+let rafId = 0;
+
+function setFollowStatus(text: string) {
+  $("follow-status").textContent = text;
+}
+
+function following(): boolean {
+  return followBox.checked && !!video.src && S.moments.length > 0 && !editing;
+}
+
+function followUpdate() {
+  if (!following()) return;
+  const t = video.currentTime - videoOffset();
+  const r = snapshotAt(S.moments, t);
+  setPlayhead(t);
+  if (r.mode === "none" || !r.snap) {
+    setFollowStatus("No moments near this time in the video.");
+    return;
+  }
+  loadSnapshotIntoEditor(r.snap);
+  if (showHeat) {
+    const now = performance.now();
+    if (video.paused || now - lastHeatAt > 500) { heatCache = null; lastHeatAt = now; }
+  } else heatCache = null;
+  renderPitch();
+  if (r.index !== selectedMoment) highlightMoment(r.index);
+  setFollowStatus(r.mode === "interpolated" ? "Following the video (blending between moments)." : "Following the video (nearest moment; no moments close by).");
+}
+
+function startEditing() {
+  if (!followBox.checked || !video.src || S.moments.length === 0) return;
+  if (!video.paused) video.pause();
+  editing = true;
+  setFollowStatus("Paused to edit. Use Save over selected to keep changes, or press play to continue.");
+}
+
+function tick() {
+  followUpdate();
+  if (!video.paused && !video.ended) rafId = requestAnimationFrame(tick);
+}
+video.addEventListener("play", () => {
+  editing = false;
+  cancelAnimationFrame(rafId);
+  rafId = requestAnimationFrame(tick);
+});
+video.addEventListener("pause", () => { cancelAnimationFrame(rafId); save(); });
+video.addEventListener("seeking", () => { editing = false; });
+video.addEventListener("seeked", followUpdate);
+followBox.addEventListener("change", () => {
+  editing = false;
+  if (followBox.checked) followUpdate();
+  else setFollowStatus("Not following the video.");
+});
+$("offset").addEventListener("change", followUpdate);
 document.querySelectorAll<HTMLButtonElement>("[data-step]").forEach((b) =>
   b.addEventListener("click", () => { if (video.src) { video.pause(); video.currentTime = Math.max(0, video.currentTime + Number(b.dataset.step)); } }),
 );
@@ -500,7 +692,11 @@ $("import").addEventListener("change", async (ev) => {
     const counts = snaps.flatMap((sn) => (["A", "B"] as TeamId[]).map((t) => sn.players.filter((p) => p.team === t && p.visible).length)).sort((a, b) => a - b);
     const perTeam = counts[Math.floor(counts.length * 0.75)] ?? 11;
     S.format = [5, 7, 9, 11].find((f) => f >= perTeam) ?? 11;
-    selectedMoment = null; heatCache = null; save(); syncControls(); renderPitch(); renderMoments();
+    selectedMoment = null;
+    sortMoments();
+    analysisCache = new WeakMap();
+    heatCache = null; save(); syncControls(); renderPitch(); renderMoments();
+    setFollowStatus(video.src ? "Press play: the board will follow the video." : "Now open the same match video and press play.");
   } catch (e) {
     alert(`Could not import: ${(e as Error).message}`);
   }
@@ -509,9 +705,20 @@ $("import").addEventListener("change", async (ev) => {
 
 const help = $("help") as HTMLDialogElement;
 $("help-btn").addEventListener("click", () => help.showModal());
-if (!localStorage.getItem(STORAGE_KEY)) help.showModal();
 
 syncControls();
 renderPitch();
 renderMoments();
-save();
+
+loadSession().then((stored) => {
+  if (stored) {
+    S = stored;
+    sortMoments();
+    syncControls();
+    renderPitch();
+    renderMoments();
+  } else {
+    help.showModal();
+    save();
+  }
+});

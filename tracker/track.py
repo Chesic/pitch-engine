@@ -328,7 +328,7 @@ def main():
     ap.add_argument("--start", type=float, default=0, help="Start time, seconds")
     ap.add_argument("--end", type=float, default=None, help="End time, seconds")
     ap.add_argument("--fps", type=float, default=5, help="Frames analyzed per second (default 5)")
-    ap.add_argument("--every", type=float, default=2, help="Write one snapshot every N seconds (default 2)")
+    ap.add_argument("--every", type=float, default=1, help="Write one snapshot every N seconds (default 1; smaller = smoother playback)")
     ap.add_argument("--a-color", default=None, help="Your team's shirt color as hex, e.g. '#d62828' (becomes team A)")
     ap.add_argument("--a-attacks", choices=["auto", "right", "left"], default="auto", help="Which way team A attacks in the first half")
     ap.add_argument("--halftime", type=float, default=None, help="Video time (s) when the second half starts: directions flip")

@@ -58,6 +58,11 @@
           <button id="save-moment" class="btn" disabled>Save over selected</button>
           <span class="hint" id="moment-count"></span>
         </div>
+        <div class="row follow-row">
+          <label class="check" title="Move the board along with the video, using your moments or the tracker's"><input id="follow" type="checkbox" checked /> Follow video</label>
+          <label title="If the moments' times don't line up with this video file (e.g. a trimmed clip): video time = moment time + offset">Offset <input id="offset" type="number" step="0.1" value="0" /> s</label>
+          <span class="hint" id="follow-status"></span>
+        </div>
         <svg id="momentum" xmlns="http://www.w3.org/2000/svg"></svg>
         <ol id="moment-list"></ol>
       </div>
@@ -88,6 +93,8 @@
       <li>Press <b>+ Add moment</b>. Repeat every few seconds through an attack to build the <b>momentum graph</b>.</li>
       <li><b>Export</b> to save your work (JSON) or open it in a spreadsheet (CSV). Your session is also auto-saved in this browser.</li>
     </ol>
+    <h3>Watch it follow the video</h3>
+    <p>With <b>Follow video</b> on, pressing play moves the board through your moments, blending between them. For a fixed-camera recording, run the tracker (<code>tracker/track.py</code>), click <b>Import JSON</b>, open the <b>same</b> video and press play. If something's wrong, drag it: the video pauses, and <b>Save over selected</b> fixes that moment.</p>
     <p class="hint">Numbers come from a physics model of who reaches the ball first and a placeholder value map of the pitch. Treat them as a sparring partner, not the truth.</p>
     <form method="dialog"><button class="btn primary">Got it</button></form>
   </dialog>

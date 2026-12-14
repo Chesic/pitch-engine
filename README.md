@@ -37,7 +37,9 @@ Other commands: `pnpm test` (engine tests), `pnpm demo` (prints sample analyses)
 5. Read the top 3 options and move the **risk slider**. Press **+ Add moment**.
 6. Repeat every few seconds through an attack to build the momentum graph. **Export CSV/JSON** to keep it.
 
-**Option 2, automatic (fixed camera only):** see [tracker/README.md](tracker/README.md). Run the tracker on your video, then **Import JSON** in the board and fix anything it got wrong.
+**Option 2, automatic (fixed camera only):** see [tracker/README.md](tracker/README.md). Run the tracker on your video, **Import JSON** in the board, open the same video and press **play**. With **Follow video** on, the board moves along with the match. Drag anything it got wrong, then press **Save over selected**.
+
+> The board does not watch the video itself yet. It follows *moments*: ones you placed by hand, or ones from the tracker. Tracking a camera that pans (Veo follow-cam, a phone) is on the roadmap.
 
 ## How it works
 
@@ -53,7 +55,7 @@ Other commands: `pnpm test` (engine tests), `pnpm demo` (prints sample analyses)
 ## Roadmap
 0. ✅ Monorepo, snapshot spec, license ledger
 1. ✅ Engine core with tests (heuristic value surface)
-2. ✅ Position board: tag your own match by hand, momentum graph, CSV/JSON export (`packages/board`)
+2. ✅ Position board: tag your own match by hand, momentum graph, CSV/JSON export, follows video playback (`packages/board`)
 3. ✅ Fixed-camera tracker v0: background subtraction, shirt-color teams, manual pitch calibration (`tracker/`)
 4. Research: fit the value grid and backtest against open tracking data (`research/`)
 5. Better tracking: a licensed person/ball detector, moving cameras, automatic pitch calibration

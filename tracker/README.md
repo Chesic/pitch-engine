@@ -18,10 +18,17 @@ python track.py path/to/match.mp4 --length 55 --width 36 --a-color "#d62828" --s
 - A window opens the first time. **Click the 4 pitch corners**: far-left, far-right, near-right, near-left. They're saved to `match.calib.json` and reused next time.
 - `--a-color`: your team's shirt color, which makes your team "A". Leave it out and the bigger color group becomes A.
 - `--start/--end`: try a 1–2 minute segment first, because a full match takes a while.
+- `--every`: one snapshot per second by default. Use `0.5` for smoother playback, at the cost of bigger files.
 - `--halftime 2700`: the video time in seconds when the second half starts, so attacking directions flip.
 - `--preview`: writes a video with boxes (red = team A, blue = team B, grey = ignored). **Watch it** to see whether tracking worked.
 
-Then in the board: **Import JSON** → `moments.json`. Click any moment to inspect it, then fix positions or the ball and use **Save over selected**.
+Then in the board:
+1. **Import JSON** → `moments.json`.
+2. **Open match video…** → the **same** video file.
+3. Press **play**. With **Follow video** ticked, the dots, best options and momentum playhead move with the video, blending between snapshots.
+4. If something's wrong, drag it. The video pauses. Then press **Save over selected** to fix that snapshot.
+
+If you analyzed a trimmed copy of the video, set **Offset** (seconds) so the board lines up.
 
 ## What to expect
 - **Players:** good when the camera is still and players don't overlap much. Bunched players (corners, scrambles) merge into one blob.
