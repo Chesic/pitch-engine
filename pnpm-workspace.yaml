@@ -1,2 +1,8 @@
 packages:
   - "packages/*"
+
+# esbuild works from its prebuilt binary; its install script is not needed.
+allowBuilds:
+  esbuild: false
+ignoredBuiltDependencies:
+  - esbuild
