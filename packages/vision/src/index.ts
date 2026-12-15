@@ -7,3 +7,4 @@ export * from "./lines.js";
 export * from "./camera.js";
 export * from "./detect.js";
 export * from "./pipeline.js";
+export * from "./liveTracker.js";

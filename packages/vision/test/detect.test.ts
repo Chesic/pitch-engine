@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { BlobDetector, nms, YoloxDetector, type Detection } from "../src/detect.js";
 import { apply, invert, type Mat3, type Pt } from "../src/geometry.js";
-import { refineWithLines } from "../src/lines.js";
-import { lineModel } from "../src/pitchModel.js";
+import { coarseRelock, refineWithLines } from "../src/lines.js";
+import { LineIndex, lineModel } from "../src/pitchModel.js";
 import { rgbToLab } from "../src/teams.js";
 
 function image(w: number, h: number, rgb: [number, number, number]) {
@@ -80,11 +80,39 @@ describe("line refinement", () => {
     // The tracked camera has drifted ~1 m.
     const drift: Mat3 = [1, 0, 0.8, 0, 1, -0.6, 0, 0, 1];
     const drifted = [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => drift[r * 3]! * trueH[c]! + drift[r * 3 + 1]! * trueH[3 + c]! + drift[r * 3 + 2]! * trueH[6 + c]!)) as Mat3;
-    const res = refineWithLines(drifted, pixels, lineModel(L, W), 1280, 720, { length: L, width: W });
+    const res = refineWithLines(drifted, pixels, new LineIndex(L, W), 1280, 720);
     expect(res).not.toBeNull();
     for (const p of [[400, 500], [640, 400], [900, 600]] as Pt[]) {
       const a = apply(res!.H, p[0], p[1]), b = apply(trueH, p[0], p[1]);
       expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeLessThan(0.3);
     }
+  });
+
+  it("re-locks after a 6 m drift that ICP alone can't pull back", () => {
+    const L = 55, W = 36;
+    const trueH = cameraH(L, W, 20);
+    const toImg = invert(trueH);
+    const pixels: Pt[] = [];
+    for (const line of lineModel(L, W)) {
+      for (let i = 0; i < line.length - 1; i++) {
+        for (let k = 0; k < 20; k++) {
+          const u = k / 20;
+          const [px, py] = apply(toImg, line[i]![0] + (line[i + 1]![0] - line[i]![0]) * u, line[i]![1] + (line[i + 1]![1] - line[i]![1]) * u);
+          if (px > 0 && py > 0 && px < 1280 && py < 720) pixels.push([px, py]);
+        }
+      }
+    }
+    // The camera panned 180 px further than we followed: about 6 m on the pitch.
+    const drifted: Mat3 = [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => [trueH[r * 3]!, trueH[r * 3 + 1]!, trueH[r * 3 + 2]!].reduce((s, v, i) => s + v * ([[1, 0, 180], [0, 1, 0], [0, 0, 1]] as number[][])[i]![c]!, 0))) as Mat3;
+    const idx = new LineIndex(L, W);
+    const err = (H: Mat3) => Math.max(...([[400, 500], [640, 400], [900, 600]] as Pt[]).map((p) => {
+      const a = apply(H, p[0], p[1]), b = apply(trueH, p[0], p[1]);
+      return Math.hypot(a[0] - b[0], a[1] - b[1]);
+    }));
+    expect(err(drifted)).toBeGreaterThan(4);
+    const c = coarseRelock(drifted, pixels, idx, 1280, 720);
+    const res = refineWithLines(c.H, pixels, idx, 1280, 720, 12);
+    expect(res).not.toBeNull();
+    expect(err(res!.H)).toBeLessThan(0.3);
   });
 });

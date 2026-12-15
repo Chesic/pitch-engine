@@ -2,11 +2,13 @@
 """Render a fake Veo-style clip: a camera behind the near touchline that pans and zooms to
 follow play, with known player positions. Used to test the board's Live detect.
 
-usage: make_synthetic_pan.py out.mp4 truth.json [seconds]
+usage: make_synthetic_pan.py out.mp4 truth.json [--seconds 20] [--grass smooth] [--pan fast]
+  --grass smooth: little grass texture, like compressed real video (harder to follow the camera)
+  --pan fast:     the camera swings faster and further, like following a quick attack
 """
+import argparse
 import json
 import math
-import sys
 
 import cv2
 import numpy as np
@@ -41,6 +43,10 @@ def landmarks():
     return out
 
 
+GRASS = "textured"
+PAN = "normal"
+
+
 def texture(rng):
     tw, th = int((L + 2 * M) * PX), int((W + 2 * M) * PX)
     t = lambda x, y: (int((x + M) * PX), int((y + M) * PX))
@@ -52,7 +58,7 @@ def texture(rng):
     # Grass texture: blotches + fine noise, so the camera's motion can be followed.
     low = cv2.resize(rng.normal(0, 1, (th // 24, tw // 24)), (tw, th), interpolation=cv2.INTER_CUBIC)
     fine = rng.normal(0, 1, (th, tw))
-    tex = (low * 9 + fine * 7)[..., None]
+    tex = ((low * 9 + fine * 7) if GRASS == "textured" else (low * 2.5 + fine * 1.0))[..., None]
     img = np.clip(img.astype(np.float32) + tex, 0, 255).astype(np.uint8)
     white = (235, 235, 235)
     lw = max(2, int(0.12 * PX))
@@ -74,8 +80,12 @@ def texture(rng):
 
 def camera(time):
     """3x4 projection matrix at time t: pans to follow play and zooms slowly."""
-    target = np.array([L / 2 + 13 * math.sin(0.22 * time), W / 2 - 2 + 3 * math.sin(0.4 * time), 0.0])
-    f = 950 + 220 * math.sin(0.17 * time + 0.5)
+    if PAN == "fast":
+        target = np.array([L / 2 + 16 * math.sin(0.55 * time), W / 2 - 2 + 4 * math.sin(0.9 * time), 0.0])
+        f = 950 + 260 * math.sin(0.4 * time + 0.5)
+    else:
+        target = np.array([L / 2 + 13 * math.sin(0.22 * time), W / 2 - 2 + 3 * math.sin(0.4 * time), 0.0])
+        f = 950 + 220 * math.sin(0.17 * time + 0.5)
     z = target - CAM
     z /= np.linalg.norm(z)
     x = np.cross(z, [0, 0, 1.0])
@@ -157,4 +167,12 @@ def main(out_video, out_truth, seconds=20.0):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], float(sys.argv[3]) if len(sys.argv) > 3 else 20.0)
+    ap = argparse.ArgumentParser()
+    ap.add_argument("video")
+    ap.add_argument("truth")
+    ap.add_argument("--seconds", type=float, default=20.0)
+    ap.add_argument("--grass", choices=["textured", "smooth"], default="textured")
+    ap.add_argument("--pan", choices=["normal", "fast"], default="normal")
+    a = ap.parse_args()
+    GRASS, PAN = a.grass, a.pan
+    main(a.video, a.truth, a.seconds)

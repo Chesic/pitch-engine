@@ -671,6 +671,7 @@ let lastRecorded = -1;
 let lastLiveRender = 0;
 const live = new LiveController(video, {
   pitch: () => S.snap.pitch,
+  perTeam: () => S.format,
   colors: () => S.colors,
   teamAColor: () => S.colors.A,
   onActiveChange(active) {

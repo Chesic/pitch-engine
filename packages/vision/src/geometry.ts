@@ -161,3 +161,48 @@ export function ransacHomography(src: Pt[], dst: Pt[], threshold: number, iterat
   const H = fitHomography(s2, d2);
   return { H, inliers: bestInliers, inlierCount: bestCount };
 }
+
+/** Least-squares similarity (scale, rotation, shift) mapping src to dst, as a Mat3. */
+export function fitSimilarity(src: Pt[], dst: Pt[]): Mat3 {
+  const n = src.length;
+  let sx = 0, sy = 0, dx = 0, dy = 0;
+  for (let i = 0; i < n; i++) { sx += src[i]![0]; sy += src[i]![1]; dx += dst[i]![0]; dy += dst[i]![1]; }
+  sx /= n; sy /= n; dx /= n; dy /= n;
+  let a = 0, b = 0, ss = 0;
+  for (let i = 0; i < n; i++) {
+    const px = src[i]![0] - sx, py = src[i]![1] - sy, qx = dst[i]![0] - dx, qy = dst[i]![1] - dy;
+    a += px * qx + py * qy;
+    b += px * qy - py * qx;
+    ss += px * px + py * py;
+  }
+  if (ss < 1e-9) return [1, 0, dx - sx, 0, 1, dy - sy, 0, 0, 1];
+  a /= ss; b /= ss;
+  return [a, -b, dx - (a * sx - b * sy), b, a, dy - (b * sx + a * sy), 0, 0, 1];
+}
+
+/** RANSAC similarity: robust to points that don't move with the camera (players). */
+export function ransacSimilarity(src: Pt[], dst: Pt[], threshold: number, iterations = 150, seed = 7): RansacResult | null {
+  const n = src.length;
+  if (n < 2) return null;
+  const rand = rng(seed);
+  let bestCount = 0;
+  let bestInliers: boolean[] = [];
+  for (let it = 0; it < iterations; it++) {
+    const i = Math.floor(rand() * n), j = Math.floor(rand() * n);
+    if (i === j) continue;
+    const M = fitSimilarity([src[i]!, src[j]!], [dst[i]!, dst[j]!]);
+    const inl = new Array<boolean>(n);
+    let count = 0;
+    for (let k = 0; k < n; k++) {
+      const [u, v] = apply(M, src[k]![0], src[k]![1]);
+      const ok = Math.hypot(u - dst[k]![0], v - dst[k]![1]) < threshold;
+      inl[k] = ok;
+      if (ok) count++;
+    }
+    if (count > bestCount) { bestCount = count; bestInliers = inl; if (count === n) break; }
+  }
+  if (bestCount < 2) return null;
+  const s2: Pt[] = [], d2: Pt[] = [];
+  bestInliers.forEach((ok, k) => { if (ok) { s2.push(src[k]!); d2.push(dst[k]!); } });
+  return { H: fitSimilarity(s2, d2), inliers: bestInliers, inlierCount: bestCount };
+}

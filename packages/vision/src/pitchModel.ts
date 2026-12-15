@@ -108,3 +108,73 @@ export function nearestOnLines(p: Pt, lines: Pt[][]): { point: Pt; dist: number 
   }
   return { point: best, dist: bestD };
 }
+
+/**
+ * Fast "closest pitch line" lookups: a 10 cm grid around the lines, filled once per pitch.
+ * Points more than `reach` meters from every line report dist = Infinity.
+ */
+export class LineIndex {
+  readonly lines: Pt[][];
+  private readonly res = 0.1;
+  private readonly x0: number;
+  private readonly y0: number;
+  private readonly cols: number;
+  private readonly rows: number;
+  private readonly dist: Float32Array;
+  private readonly near: Float32Array;
+
+  constructor(readonly length: number, readonly width: number, readonly reach = 3) {
+    this.lines = lineModel(length, width);
+    const m = reach + 1;
+    this.x0 = -m; this.y0 = -m;
+    this.cols = Math.ceil((length + 2 * m) / this.res) + 1;
+    this.rows = Math.ceil((width + 2 * m) / this.res) + 1;
+    this.dist = new Float32Array(this.cols * this.rows).fill(Infinity);
+    this.near = new Float32Array(this.cols * this.rows * 2);
+    for (const poly of this.lines) {
+      for (let i = 0; i + 1 < poly.length; i++) {
+        const [ax, ay] = poly[i]!, [bx, by] = poly[i + 1]!;
+        const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+        const c0 = Math.max(0, Math.floor((Math.min(ax, bx) - reach - this.x0) / this.res));
+        const c1 = Math.min(this.cols - 1, Math.ceil((Math.max(ax, bx) + reach - this.x0) / this.res));
+        const r0 = Math.max(0, Math.floor((Math.min(ay, by) - reach - this.y0) / this.res));
+        const r1 = Math.min(this.rows - 1, Math.ceil((Math.max(ay, by) + reach - this.y0) / this.res));
+        for (let r = r0; r <= r1; r++) {
+          const py = this.y0 + r * this.res;
+          for (let c = c0; c <= c1; c++) {
+            const px = this.x0 + c * this.res;
+            const t = len2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+            const qx = ax + t * dx, qy = ay + t * dy;
+            const d = Math.hypot(px - qx, py - qy);
+            const k = r * this.cols + c;
+            if (d <= reach && d < this.dist[k]!) {
+              this.dist[k] = d;
+              this.near[2 * k] = qx;
+              this.near[2 * k + 1] = qy;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /** Distance from (x, y) to the nearest line, Infinity if beyond `reach`. */
+  distance(x: number, y: number): number {
+    const c = Math.round((x - this.x0) / this.res), r = Math.round((y - this.y0) / this.res);
+    if (!(c >= 0 && r >= 0 && c < this.cols && r < this.rows)) return Infinity;
+    const k = r * this.cols + c;
+    const d = this.dist[k]!;
+    if (d === Infinity) return d;
+    return Math.hypot(x - this.near[2 * k]!, y - this.near[2 * k + 1]!);
+  }
+
+  /** Closest line point (null if beyond `reach`). */
+  nearest(x: number, y: number): { point: Pt; dist: number } | null {
+    const c = Math.round((x - this.x0) / this.res), r = Math.round((y - this.y0) / this.res);
+    if (!(c >= 0 && r >= 0 && c < this.cols && r < this.rows)) return null;
+    const k = r * this.cols + c;
+    if (this.dist[k] === Infinity) return null;
+    const point: Pt = [this.near[2 * k]!, this.near[2 * k + 1]!];
+    return { point, dist: Math.hypot(x - point[0], y - point[1]) };
+  }
+}

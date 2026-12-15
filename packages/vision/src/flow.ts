@@ -57,20 +57,24 @@ export function pyramid(g: Gray, levels: number): Gray[] {
 }
 
 function sample(g: Gray, x: number, y: number): number {
-  const x0 = Math.floor(x), y0 = Math.floor(y);
+  const w = g.width, h = g.height;
+  let x0 = Math.floor(x), y0 = Math.floor(y);
   const fx = x - x0, fy = y - y0;
-  const cx = (v: number) => Math.min(g.width - 1, Math.max(0, v));
-  const cy = (v: number) => Math.min(g.height - 1, Math.max(0, v));
-  const a = g.data[cy(y0) * g.width + cx(x0)]!, b = g.data[cy(y0) * g.width + cx(x0 + 1)]!;
-  const c = g.data[cy(y0 + 1) * g.width + cx(x0)]!, d = g.data[cy(y0 + 1) * g.width + cx(x0 + 1)]!;
-  return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+  let x1 = x0 + 1, y1 = y0 + 1;
+  if (x0 < 0) x0 = 0; else if (x0 > w - 1) x0 = w - 1;
+  if (x1 < 0) x1 = 0; else if (x1 > w - 1) x1 = w - 1;
+  if (y0 < 0) y0 = 0; else if (y0 > h - 1) y0 = h - 1;
+  if (y1 < 0) y1 = 0; else if (y1 > h - 1) y1 = h - 1;
+  const d = g.data;
+  const a = d[y0 * w + x0]!, b = d[y0 * w + x1]!, c = d[y1 * w + x0]!, e = d[y1 * w + x1]!;
+  return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + e * fx) * fy;
 }
 
 /**
  * Strong corners (Shi-Tomasi min-eigenvalue), at least `minDist` px apart.
  * `allow(x, y)` can exclude areas, e.g. players, whose motion isn't the camera's.
  */
-export function goodFeatures(g: Gray, maxCorners = 300, minDist = 8, allow?: (x: number, y: number) => boolean): Pt[] {
+export function goodFeatures(g: Gray, maxCorners = 300, minDist = 8, allow?: (x: number, y: number) => boolean, quality = 0.01): Pt[] {
   const { width: w, height: h, data } = g;
   const r = 2; // 5x5 window
   const score = new Float32Array(w * h);
@@ -96,7 +100,7 @@ export function goodFeatures(g: Gray, maxCorners = 300, minDist = 8, allow?: (x:
       if (s > maxScore) maxScore = s;
     }
   const cand: [number, number, number][] = [];
-  const thr = Math.max(maxScore * 0.01, 1);
+  const thr = Math.max(maxScore * quality, 0.5);
   for (let y = margin; y < h - margin; y++)
     for (let x = margin; x < w - margin; x++) {
       const s = score[y * w + x]!;
@@ -126,6 +130,9 @@ export function goodFeatures(g: Gray, maxCorners = 300, minDist = 8, allow?: (x:
 }
 
 const WIN = 7; // 15x15 window
+const WN = (2 * WIN + 1) ** 2;
+// Scratch buffers reused for every point (allocating them per point was a hot spot).
+const IX = new Float32Array(WN), IY = new Float32Array(WN), IV = new Float32Array(WN);
 
 /** Tracks one point from pyramid P (previous frame) to Q (next frame). Null if lost. */
 function lkPoint(P: Gray[], Q: Gray[], p: Pt, guess: Pt = [0, 0]): Pt | null {
@@ -141,8 +148,7 @@ function lkPoint(P: Gray[], Q: Gray[], p: Pt, guess: Pt = [0, 0]): Pt | null {
     }
     // Spatial gradient matrix over the window in I.
     let gxx = 0, gxy = 0, gyy = 0;
-    const n = (2 * WIN + 1) ** 2;
-    const IX = new Float32Array(n), IY = new Float32Array(n), IV = new Float32Array(n);
+    const n = WN;
     let k = 0;
     for (let dy = -WIN; dy <= WIN; dy++)
       for (let dx = -WIN; dx <= WIN; dx++, k++) {
@@ -179,12 +185,13 @@ function lkPoint(P: Gray[], Q: Gray[], p: Pt, guess: Pt = [0, 0]): Pt | null {
  * Tracks points from frame P to Q. Keeps only points that track back to
  * (almost) where they started, which removes most bad matches.
  */
-export function trackPoints(P: Gray[], Q: Gray[], pts: Pt[], maxFbError = 1): { from: Pt[]; to: Pt[] } {
+export function trackPoints(P: Gray[], Q: Gray[], pts: Pt[], maxFbError = 1, guess?: (p: Pt) => Pt): { from: Pt[]; to: Pt[] } {
   const from: Pt[] = [], to: Pt[] = [];
   for (const p of pts) {
-    const q = lkPoint(P, Q, p);
+    const g = guess?.(p);
+    const q = lkPoint(P, Q, p, g ? [g[0] - p[0], g[1] - p[1]] : [0, 0]);
     if (!q) continue;
-    const back = lkPoint(Q, P, q);
+    const back = lkPoint(Q, P, q, [p[0] - q[0], p[1] - q[1]]);
     if (!back || Math.hypot(back[0] - p[0], back[1] - p[1]) > maxFbError) continue;
     from.push(p);
     to.push(q);

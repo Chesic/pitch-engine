@@ -68,6 +68,7 @@
           <button id="live-recal" class="btn sm" title="Do this after a camera cut or replay, or if the yellow lines drift off the real ones">Re-calibrate</button>
           <button id="live-relearn" class="btn sm" title="If players are put in the wrong team">Relearn team colors</button>
           <label class="check" title="Save a moment for every second of video analyzed, building the momentum graph"><input id="live-record" type="checkbox" checked /> Record moments</label>
+          <button id="live-debug" class="btn sm" title="Download what Live detect saw in the last 5 minutes (positions and timings only, no video) to share when something looks wrong">Save debug log</button>
           <button id="live-stop" class="btn sm">Stop</button>
         </div>
         <p class="hint" id="live-status">Open a match video, then press Start. Everything runs on your computer.</p>
@@ -135,7 +136,7 @@
       <li><b>Export</b> to save your work (JSON) or open it in a spreadsheet (CSV). Your session is also auto-saved in this browser.</li>
     </ol>
     <h3>Let it find the players (Live detect)</h3>
-    <p>Open your video and press <b>Start live detect</b>. Pause on a frame showing pitch markings and click 4+ landmarks (corners, box corners, halfway line, center circle). When the yellow lines sit on the real lines, press <b>Done</b> and play. The board follows the players, learns the two teams' shirt colors in the first few seconds, and records a moment every second. Works with a fixed camera or a following camera (like Veo). After a replay or camera cut, press <b>Re-calibrate</b>.</p>
+    <p>Open your video and press <b>Start live detect</b>. Pause on a frame showing pitch markings and click 4+ landmarks (corners, box corners, halfway line, center circle). When the yellow lines sit on the real lines, press <b>Done</b> and play. The board follows the players, learns the two teams' shirt colors in the first few seconds, and records a moment every second. Works with a fixed camera or a following camera (like Veo). After a replay or camera cut, press <b>Re-calibrate</b>. Numbers are each team's slots (1 to the players per team of your format), not shirt numbers. If things look wrong, <b>Save debug log</b> downloads positions and timings (no video) you can share.</p>
     <p class="hint">It's a first version: far-away or bunched-up players get missed or merged, and set your team color above so <b>My team</b> is the right side. Players it can't see stay where they were last seen, faded.</p>
     <h3>Watch it follow the video</h3>
     <p>With <b>Follow video</b> on, pressing play moves the board through your moments, blending between them. For a fixed-camera recording, run the tracker (<code>tracker/track.py</code>), click <b>Import JSON</b>, open the <b>same</b> video and press play. If something's wrong, drag it: the video pauses, and <b>Save over selected</b> fixes that moment.</p>

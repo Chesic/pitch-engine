@@ -35,11 +35,15 @@ Other commands: `pnpm test` (all tests), `pnpm demo` (prints sample analyses).
 3. Under **Live detect**, press **Start live detect…**. Pause on a frame where pitch markings show. Pick a landmark from the list (a corner, a penalty-box corner, the halfway line, the center circle…) and click exactly where it is on the video. Do this for **4 or more** spread-out points. When the yellow lines sit on the real lines, press **Done**.
 4. Press **play**. The board follows the players and the ball, learns the two teams' shirt colors in the first few seconds, and records a moment every second, which builds the momentum graph.
 5. If the yellow lines drift off the real ones, or after a replay or camera cut, press **Re-calibrate**. If players land in the wrong team, press **Relearn team colors** or set your team's color. **Swap directions** sets who attacks which way.
-6. Drag anything it got wrong: the video pauses, and **Save over selected** or **+ Add moment** keeps your fix.
+6. Player numbers on the board are **slots** for each team (1 up to the players per team of the format you picked), not shirt numbers. A player who leaves the view keeps their slot and stays, faded, where they were last seen.
+7. If something looks wrong (lines sliding off, players in odd places), press **Save debug log** and share the file. It holds positions, camera mappings and timings from the last 5 minutes, never pictures from the video.
+8. Drag anything it got wrong: the video pauses, and **Save over selected** or **+ Add moment** keeps your fix.
+
+The camera is followed in its own background worker many times a second, separately from the slower player detection; while it's unsure, positions are held rather than guessed.
 
 Detectors: **AI: accurate** (YOLOX-tiny, best for real footage), **AI: fast** (YOLOX-nano), **Simple (no AI)** (color blobs: quick, but merges players who overlap). **Detail** cuts the frame into tiles so distant players are big enough to find: higher is better for wide shots like Veo, but slower.
 
-Honest limits of this first version: far-away and bunched-up players get missed or merged; players off-screen stay where they were last seen, faded; a slower laptop may analyze only 2–4 frames per second (the video keeps playing at normal speed). It has been tested on synthetic follow-cam footage, not yet on many real matches, so please report how it does on yours.
+Honest limits of this first version: far-away and bunched-up players get missed or merged; players off-screen stay where they were last seen, faded; a slower laptop may look for players only 2–4 times per second (the video keeps playing at normal speed; the camera itself is still followed several times a second). It has been tested on synthetic follow-cam footage, not yet on many real matches, so please report how it does on yours.
 
 **Option 2, by hand (any footage):** pause on a moment, drag the dots to where players are, **double-click** whoever has the ball, then **+ Add moment**. Repeat every few seconds through an attack.
 
