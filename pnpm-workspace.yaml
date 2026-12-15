@@ -1,8 +1,11 @@
 packages:
   - "packages/*"
 
-# esbuild works from its prebuilt binary; its install script is not needed.
+# These install scripts are not needed: esbuild ships a prebuilt binary and
+# protobufjs's script only prints a version check.
 allowBuilds:
   esbuild: false
+  protobufjs: false
 ignoredBuiltDependencies:
   - esbuild
+  - protobufjs

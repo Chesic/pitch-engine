@@ -58,3 +58,15 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
 .follow-row { margin-top: 6px; }
 .follow-row input[type=number] { width: 64px; }
 dialog h3 { font-size: 14px; margin: 14px 0 4px; }
+
+.video-wrap { position: relative; }
+#overlay { position: absolute; pointer-events: none; }
+#overlay.clickable { pointer-events: auto; cursor: crosshair; }
+.live { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 4px; }
+.live .row { margin: 6px 0; }
+.live .btn.wide { margin-top: 6px; }
+.calib { background: #1d262d; border: 1px solid #ffe066; border-radius: 8px; padding: 8px; margin-top: 8px; }
+.calib p { margin: 0 0 6px; }
+.calib select { width: 100%; }
+#live-status { min-height: 2.4em; }
+[hidden] { display: none !important; }

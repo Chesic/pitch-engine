@@ -9,7 +9,7 @@ An open-source "chess engine" for soccer. Give it a snapshot of where the player
 
 It needs **no prior knowledge** of the teams or the match. Anything that can produce a [PitchSnapshot](spec/snapshot.md) can be analyzed: open tracking datasets, your own camera footage, and later, live video in a Chrome extension.
 
-> Status: engine core, a position board, and a first fixed-camera video tracker. See [the roadmap](#roadmap).
+> Status: engine core, a position board that finds the players in your video as it plays (fixed camera or a following camera like Veo), and an offline fixed-camera tracker. See [the roadmap](#roadmap).
 
 ## Run it on your computer
 
@@ -26,20 +26,26 @@ pnpm board          # opens the position board at http://localhost:5173
 >
 > Getting `ERR_PNPM_NO_PKG_MANIFEST` / "No package.json found"? You're one folder too high. Run `cd pitch-engine`, check that `ls` (or `dir` on Windows) lists `package.json`, then run `pnpm install` again.
 
-Other commands: `pnpm test` (engine tests), `pnpm demo` (prints sample analyses).
+Other commands: `pnpm test` (all tests), `pnpm demo` (prints sample analyses).
 
 ### Analyze your own match
-**Option 1, by hand (any footage):**
-1. Run `pnpm board` and open http://localhost:5173.
+**Option 1, automatic (Live detect):**
+1. Run `pnpm board` and open http://localhost:5173. Set the format (5/7/9/11-a-side), the pitch size and your team's shirt color.
 2. **Open match video…**: the file plays in the page and is never uploaded.
-3. Set the format (5/7/9/11-a-side), the pitch size and your team color.
-4. Pause on a moment. Drag the dots to where players are. **Double-click** whoever has the ball.
-5. Read the top 3 options and move the **risk slider**. Press **+ Add moment**.
-6. Repeat every few seconds through an attack to build the momentum graph. **Export CSV/JSON** to keep it.
+3. Under **Live detect**, press **Start live detect…**. Pause on a frame where pitch markings show. Pick a landmark from the list (a corner, a penalty-box corner, the halfway line, the center circle…) and click exactly where it is on the video. Do this for **4 or more** spread-out points. When the yellow lines sit on the real lines, press **Done**.
+4. Press **play**. The board follows the players and the ball, learns the two teams' shirt colors in the first few seconds, and records a moment every second, which builds the momentum graph.
+5. If the yellow lines drift off the real ones, or after a replay or camera cut, press **Re-calibrate**. If players land in the wrong team, press **Relearn team colors** or set your team's color. **Swap directions** sets who attacks which way.
+6. Drag anything it got wrong: the video pauses, and **Save over selected** or **+ Add moment** keeps your fix.
 
-**Option 2, automatic (fixed camera only):** see [tracker/README.md](tracker/README.md). Run the tracker on your video, **Import JSON** in the board, open the same video and press **play**. With **Follow video** on, the board moves along with the match. Drag anything it got wrong, then press **Save over selected**.
+Detectors: **AI: accurate** (YOLOX-tiny, best for real footage), **AI: fast** (YOLOX-nano), **Simple (no AI)** (color blobs: quick, but merges players who overlap). **Detail** cuts the frame into tiles so distant players are big enough to find: higher is better for wide shots like Veo, but slower.
 
-> The board does not watch the video itself yet. It follows *moments*: ones you placed by hand, or ones from the tracker. Tracking a camera that pans (Veo follow-cam, a phone) is on the roadmap.
+Honest limits of this first version: far-away and bunched-up players get missed or merged; players off-screen stay where they were last seen, faded; a slower laptop may analyze only 2–4 frames per second (the video keeps playing at normal speed). It has been tested on synthetic follow-cam footage, not yet on many real matches, so please report how it does on yours.
+
+**Option 2, by hand (any footage):** pause on a moment, drag the dots to where players are, **double-click** whoever has the ball, then **+ Add moment**. Repeat every few seconds through an attack.
+
+**Option 3, offline tracker (fixed camera):** see [tracker/README.md](tracker/README.md). Run the tracker on your video, **Import JSON** in the board, open the same video and press **play**. With **Follow video** on, the board moves along with the recorded moments.
+
+**Export CSV/JSON** to keep your work (it is also auto-saved in the browser). Note that Export → Import JSON only saves and restores the board; it doesn't analyze the video.
 
 ## How it works
 
@@ -50,6 +56,7 @@ Other commands: `pnpm test` (engine tests), `pnpm demo` (prints sample analyses)
 | What each spot is worth | `value.ts` | **Placeholder** hand-tuned surface based on goal angle. To be replaced by a fitted expected-threat grid. |
 | Candidate moves | `options.ts` | Passes to active teammates, passes into space, 8 dribble directions, a shot. |
 | Ranking | `options.ts` | `score = P(success)·value − λ·P(fail)·counterDanger`, where λ comes from the risk slider (4 → 1 → 0). |
+| Finding players in video | `packages/vision` | YOLOX detector (ONNX Runtime Web) in a Web Worker, shirt-color teams (k-means), camera calibration from clicked landmarks, camera motion by optical flow with drift correction against the painted lines. |
 | Momentum | `momentum.ts` | Exponential moving average of per-team threat (10 s window) plus a confidence value for shading. |
 
 ## Roadmap
@@ -58,8 +65,9 @@ Other commands: `pnpm test` (engine tests), `pnpm demo` (prints sample analyses)
 2. ✅ Position board: tag your own match by hand, momentum graph, CSV/JSON export, follows video playback (`packages/board`)
 3. ✅ Fixed-camera tracker v0: background subtraction, shirt-color teams, manual pitch calibration (`tracker/`)
 4. Research: fit the value grid and backtest against open tracking data (`research/`)
-5. Better tracking: a licensed person/ball detector, moving cameras, automatic pitch calibration
-6. Chrome extension: the same engine and overlay on top of web video
+5. ✅ Live detect in the board: YOLOX detector, moving (follow-cam) cameras, landmark calibration (`packages/vision`)
+6. Better tracking: automatic calibration, re-identifying players after they leave the view, jersey numbers
+7. Chrome extension: the same engine and overlay on top of web video
 
 ## Legal notes
 - Analysis runs **locally**. The tool never stores or redistributes video, only derived coordinates.

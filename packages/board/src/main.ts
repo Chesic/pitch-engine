@@ -9,6 +9,7 @@ import {
   type PlayerState,
   type TeamId,
 } from "@pitch-engine/engine";
+import { LiveController } from "./live/live";
 
 // ---------- State ----------
 
@@ -560,7 +561,15 @@ for (const id of ["pitch-len", "pitch-wid"]) {
     heatCache = null; save(); renderPitch();
   });
 }
-$("flip").addEventListener("click", () => { flip(); save(); syncControls(); renderPitch(); });
+$("flip").addEventListener("click", () => {
+  if (live.active) {
+    // Live positions are real positions: only change who attacks which way.
+    S.snap.attack = { A: S.snap.attack.B, B: S.snap.attack.A };
+    live.setAttack(S.snap.attack.A);
+    heatCache = null;
+  } else flip();
+  save(); syncControls(); renderPitch();
+});
 $("reset").addEventListener("click", () => { resetPositions(); save(); syncControls(); renderPitch(); });
 $("heat").addEventListener("change", (ev) => { showHeat = (ev.target as HTMLInputElement).checked; heatCache = null; renderPitch(); });
 $("risk").addEventListener("input", (ev) => {
@@ -571,6 +580,7 @@ $("risk").addEventListener("input", (ev) => {
 for (const t of ["A", "B"] as TeamId[]) {
   $(`name-${t}`).addEventListener("input", (ev) => { S.names[t] = (ev.target as HTMLInputElement).value || t; save(); renderAnalysis(); renderMoments(); });
   $(`color-${t}`).addEventListener("input", (ev) => { S.colors[t] = (ev.target as HTMLInputElement).value; heatCache = null; save(); renderPitch(); renderMoments(); });
+  $(`color-${t}`).addEventListener("change", () => { if (t === "A") live.setTeamAColor(S.colors.A); });
 }
 
 // Video
@@ -601,7 +611,7 @@ function setFollowStatus(text: string) {
 }
 
 function following(): boolean {
-  return followBox.checked && !!video.src && S.moments.length > 0 && !editing;
+  return followBox.checked && !!video.src && S.moments.length > 0 && !editing && !live.active;
 }
 
 function followUpdate() {
@@ -624,10 +634,12 @@ function followUpdate() {
 }
 
 function startEditing() {
-  if (!followBox.checked || !video.src || S.moments.length === 0) return;
+  if (!live.active && (!followBox.checked || !video.src || S.moments.length === 0)) return;
   if (!video.paused) video.pause();
   editing = true;
-  setFollowStatus("Paused to edit. Use Save over selected to keep changes, or press play to continue.");
+  setFollowStatus(live.active
+    ? "Paused to edit. Add moment / Save over selected keeps your fix; press play to go back to live detect."
+    : "Paused to edit. Use Save over selected to keep changes, or press play to continue.");
 }
 
 function tick() {
@@ -651,6 +663,42 @@ $("offset").addEventListener("change", followUpdate);
 document.querySelectorAll<HTMLButtonElement>("[data-step]").forEach((b) =>
   b.addEventListener("click", () => { if (video.src) { video.pause(); video.currentTime = Math.max(0, video.currentTime + Number(b.dataset.step)); } }),
 );
+
+// ---------- Live detect ----------
+// Finds the players in the video itself while it plays, and records a moment each second.
+
+let lastRecorded = -1;
+let lastLiveRender = 0;
+const live = new LiveController(video, {
+  pitch: () => S.snap.pitch,
+  colors: () => S.colors,
+  teamAColor: () => S.colors.A,
+  onActiveChange(active) {
+    editing = false;
+    lastRecorded = -1;
+    setFollowStatus(active ? "Live detect is on (Follow video is paused while it runs)." : followBox.checked ? "Follow video is back on." : "");
+  },
+  onSnapshot(snap, videoT) {
+    if (editing) return;
+    const t = videoT - videoOffset();
+    loadSnapshotIntoEditor({ ...snap, t });
+    const now = performance.now();
+    if (showHeat && now - lastHeatAt > 500) { heatCache = null; lastHeatAt = now; } else if (!showHeat) heatCache = null;
+    if (now - lastLiveRender > 30 || video.paused) { renderPitch(); lastLiveRender = now; }
+    syncControls();
+    setPlayhead(t);
+    const sec = Math.floor(t);
+    if (($("live-record") as HTMLInputElement).checked && sec !== lastRecorded && !video.paused) {
+      lastRecorded = sec;
+      // Replace what was recorded around this time before (e.g. when re-watching a part).
+      S.moments = S.moments.filter((m) => Math.abs(m.t - t) >= 0.5);
+      S.moments.push({ t, snap: { ...momentSnap(), t } });
+      selectedMoment = null;
+      sortMoments();
+      save(); renderMoments(); setPlayhead(t);
+    }
+  },
+});
 
 // Import / export
 function download(name: string, text: string, type: string) {

@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@pitch-engine/engine": "workspace:*"
+    "@pitch-engine/engine": "workspace:*",
+    "@pitch-engine/vision": "workspace:*",
+    "onnxruntime-web": "^1.31.1"
   },
   "devDependencies": {
     "typescript": "^7.0.0",

@@ -39,3 +39,5 @@ If you analyzed a trimmed copy of the video, set **Offset** (seconds) so the boa
 
 ## Self-test
 `python tests/check_tracker.py` renders a synthetic clip with known positions and checks the tracker against it.
+
+`python tests/make_synthetic_pan.py pan.mp4 truth.json` renders a Veo-style clip (camera pans and zooms) with the true positions and camera for every frame. It's used to test the board's Live detect; `packages/vision/scripts/probe-pan.ts` runs the live pipeline on it in Node and prints the errors.

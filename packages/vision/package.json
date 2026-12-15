@@ -1,0 +1,21 @@
+{
+  "name": "@pitch-engine/vision",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "In-browser player detection, camera calibration and tracking that turns video frames into PitchSnapshots.",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@pitch-engine/engine": "workspace:*",
+    "onnxruntime-web": "^1.31.1"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
